@@ -40,7 +40,7 @@ def generate_dynamic_data(artist, title, label, address, time_string):
 
 
 def fill_pdf_form_stream(template_bytes, data_dict):
-    """Xử lý PDF trực tiếp trên bộ nhớ RAM (không cần lưu file tạm)"""
+    """Xử lý PDF trực tiếp trên bộ nhớ RAM"""
     doc = fitz.open(stream=template_bytes, filetype="pdf")
     for page in doc:
         for widget in page.widgets():
@@ -67,38 +67,41 @@ with st.expander("📝 THÔNG TIN BẢN QUYỀN", expanded=True):
     label = st.text_input("Tên Label:", value="RAMIX Records")
     address = st.text_input("Địa chỉ (Address):", value="Hung Ha, Hung Yen, Vietnam")
 
-# Upload file
+# Upload file (Chỉ còn tải nhạc)
 st.markdown("### 📂 Dữ liệu đầu vào")
-template_file = st.file_uploader("1. Tải lên file mẫu (PDF GEN.pdf)", type=["pdf"])
-audio_files = st.file_uploader("2. Tải lên các file nhạc", type=['mp3', 'wav', 'flac', 'm4a'],
-                               accept_multiple_files=True)
+st.info("💡 File mẫu (PDF GEN.pdf) đã được tích hợp sẵn trên hệ thống.")
+audio_files = st.file_uploader("Tải lên các file nhạc", type=['mp3', 'wav', 'flac', 'm4a'], accept_multiple_files=True)
 
 # Nút xử lý
 if st.button("🚀 BẮT ĐẦU GEN PDF", use_container_width=True):
+    template_path = "PDF GEN.pdf"
+
     if not artist or not label or not address:
         st.warning("⚠️ Vui lòng nhập đầy đủ Tên nghệ sĩ, Label và Địa chỉ!")
-    elif not template_file:
-        st.warning("⚠️ Vui lòng tải lên file PDF mẫu!")
+    elif not os.path.exists(template_path):
+        st.error("❌ Hệ thống đang bị thiếu file mẫu 'PDF GEN.pdf'. Vui lòng kiểm tra lại GitHub!")
     elif not audio_files:
         st.warning("⚠️ Vui lòng tải lên ít nhất 1 file nhạc!")
     else:
-        # Chuẩn bị file ZIP trên RAM để chứa các PDF xuất ra
+        # Chuẩn bị file ZIP trên RAM
         zip_buffer = io.BytesIO()
-        template_bytes = template_file.read()
+
+        # Đọc file PDF mẫu từ hệ thống (không cần user upload)
+        with open(template_path, "rb") as f:
+            template_bytes = f.read()
+
         success_count = 0
 
         with st.spinner('Đang xử lý dữ liệu...'):
             with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
                 for audio_file in audio_files:
                     try:
-                        # Lấy tên bài hát
                         title = audio_file.name.rsplit('.', 1)[0]
                         if " - " in title:
                             title = title.split(" - ")[0].strip()
                         elif "-" in title:
                             title = title.split("-")[0].strip()
 
-                        # Đọc thời lượng nhạc (cần tạo file tạm vì tinytag yêu cầu file vật lý)
                         with tempfile.NamedTemporaryFile(delete=False, suffix=".mp3") as tmp:
                             tmp.write(audio_file.read())
                             tmp_path = tmp.name
@@ -109,13 +112,11 @@ if st.button("🚀 BẮT ĐẦU GEN PDF", use_container_width=True):
                         secs = total_secs % 60
                         time_str = f"{mins:02d}:{secs:02d}"
 
-                        os.remove(tmp_path)  # Xóa file tạm ngay cho nhẹ máy
+                        os.remove(tmp_path)
 
-                        # Gen dữ liệu và PDF
                         pdf_data = generate_dynamic_data(artist, title, label, address, time_str)
                         output_pdf_bytes = fill_pdf_form_stream(template_bytes, pdf_data)
 
-                        # Ghi vào file ZIP
                         pdf_filename = f"Licensed_{pdf_data['ID_1']}.pdf"
                         zip_file.writestr(pdf_filename, output_pdf_bytes)
                         success_count += 1
@@ -126,7 +127,6 @@ if st.button("🚀 BẮT ĐẦU GEN PDF", use_container_width=True):
         if success_count > 0:
             st.success(f"✅ Đã tạo thành công {success_count}/{len(audio_files)} file PDF!")
 
-            # Nút tải file ZIP
             st.download_button(
                 label="📥 TẢI XUỐNG TẤT CẢ PDF (FILE ZIP)",
                 data=zip_buffer.getvalue(),
